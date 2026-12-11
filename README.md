@@ -5,10 +5,8 @@
 **A lightweight, single-file Node.js app for discovering events and booking tickets.**
 
 *Built for the Incubyte Assessment*
+<img width="953" height="488" alt="Screenshot 2026-12-11 215241" src="https://github.com/user-attachments/assets/72b81b55-a268-4c84-90b5-a036f8ab9447" />
 
-![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=node.js&logoColor=white)
-![Frontend](https://img.shields.io/badge/UI-Tailwind%20CSS-38BDF8?logo=tailwindcss&logoColor=white)
-![Status](https://img.shields.io/badge/status-active-brightgreen)
 
 </div>
 
