@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Event Ticket Booking</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+  <main class="max-w-6xl mx-auto p-4">
+    <h1 class="text-3xl font-bold text-center mb-2">🎟️ Event Ticket Booking</h1>
+    <p class="text-center text-gray-500 mb-4">Node.js Event Booking Application</p>
+
+    <section id="auth" class="bg-white p-4 rounded shadow mb-4 flex flex-wrap gap-2 items-center">
+      <input id="name" placeholder="Name" class="border p-2 rounded">
+      <input id="email" type="email" placeholder="Email" class="border p-2 rounded">
+      <input id="pass" type="password" placeholder="Password" class="border p-2 rounded">
+      <select id="role" class="border p-2 rounded">
+        <option value="user">User</option>
+        <option value="admin">Admin</option>
+      </select>
+      <button onclick="register()" class="bg-blue-600 text-white px-4 py-2 rounded">Register</button>
+      <button onclick="login()" class="bg-green-600 text-white px-4 py-2 rounded">Login</button>
+      <button onclick="logout()" class="bg-gray-500 text-white px-4 py-2 rounded">Logout</button>
+      <span id="userInfo" class="font-bold"></span>
+    </section>
+
+    <section class="bg-white p-4 rounded shadow mb-4 flex flex-wrap gap-2">
+      <input id="search" placeholder="Search by event name or venue" class="border p-2 rounded flex-1" oninput="loadEvents()">
+      <input id="minP" type="number" min="0" placeholder="Min Price" class="border p-2 rounded w-28" oninput="loadEvents()">
+      <input id="maxP" type="number" min="0" placeholder="Max Price" class="border p-2 rounded w-28" oninput="loadEvents()">
+      <button onclick="loadEvents()" class="bg-black text-white px-4 py-2 rounded">Search</button>
+      <button onclick="loadMyBookings()" class="bg-purple-600 text-white px-4 py-2 rounded">My Bookings</button>
+      <button onclick="loadEvents()" class="bg-gray-200 px-4 py-2 rounded">All Events</button>
+    </section>
+
+    <section id="adminBox" class="bg-yellow-50 p-4 rounded shadow mb-4 hidden">
+      <h2 class="font-bold mb-2">Admin - Add Event</h2>
+      <div class="flex flex-wrap gap-2">
+        <input id="code" placeholder="Event Code e.g. EVT001" class="border p-2 rounded">
+        <input id="ename" placeholder="Event Name" class="border p-2 rounded">
+        <input id="venue" placeholder="Venue" class="border p-2 rounded">
+        <input id="cat" placeholder="Category e.g. concert" class="border p-2 rounded">
+        <input id="dt" type="datetime-local" class="border p-2 rounded">
+        <input id="price" type="number" min="0" placeholder="Price" class="border p-2 rounded w-24">
+        <input id="seats" type="number" min="0" placeholder="Seats" class="border p-2 rounded w-24">
+        <button onclick="addEvent()" class="bg-yellow-500 px-4 py-2 rounded font-bold">Add Event</button>
+      </div>
+    </section>
+
+    <section id="list" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></section>
+    <section id="bookings" class="mt-4"></section>
+  </main>
+
+  <script>
+    let token = localStorage.getItem("token") || "";
+    let myEmail = localStorage.getItem("userEmail") || "";
+
+    function headers() {
+      return {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      };
+    }
+
+    function isAdmin() {
+      try {
+        return JSON.parse(atob(token)).role === "admin";
+      } catch {
+        return false;
+      }
+    }
+
+    function updateUI() {
+      document.getElementById("userInfo").innerText =
+        token ? "Logged in: " + myEmail : "Not logged in";
+      document.getElementById("adminBox").classList.toggle(
+        "hidden",
+        !token || !isAdmin()
+      );
+    }
+
+    async function register() {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: document.getElementById("name").value,
+          email: document.getElementById("email").value,
+          password: document.getElementById("pass").value,
+          role: document.getElementById("role").value
+        })
+      });
+
+      const data = await response.json();
+      alert(data.message || "Registered! Now login.");
+    }
+
+    async function login() {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("email").value,
+          password: document.getElementById("pass").value
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        alert(data.message || "Login failed");
+        return;
+      }
+
+      token = data.token;
+      myEmail = data.user.email;
+      localStorage.setItem("token", token);
+      localStorage.setItem("userEmail", myEmail);
+
+      alert("Login successful");
+      updateUI();
+      loadEvents();
+    }
+
+    function logout() {
+      token = "";
+      myEmail = "";
+      localStorage.removeItem("token");
+      localStorage.removeItem("userEmail");
+      updateUI();
+      loadEvents();
+    }
+
+    async function loadEvents() {
+      const query = document.getElementById("search").value.trim();
+      const minPrice = document.getElementById("minP").value;
+      const maxPrice = document.getElementById("maxP").value;
+
+      const params = new URLSearchParams();
+      if (query) {
+        params.set("name", query);
+        params.set("venue", query);
+      }
+      if (minPrice !== "") params.set("minPrice", minPrice);
+      if (maxPrice !== "") params.set("maxPrice", maxPrice);
+
+      const response = await fetch("/api/events/search?" + params.toString());
+      const events = await response.json();
+      document.getElementById("bookings").innerHTML = "";
+
+      const isPast = dateTime => new Date(dateTime) < new Date();
+
+      document.getElementById("list").innerHTML = events.map(event => `
+        <article class="bg-white p-4 rounded shadow">
+          <div class="flex justify-between gap-2">
+            <b>${escapeHTML(event.name)}</b>
+            <span class="bg-blue-100 px-2 rounded text-xs">${escapeHTML(event.category)}</span>
+          </div>
+          <p class="text-gray-500 text-sm">
+            ${escapeHTML(event.venue)} • ${new Date(event.dateTime).toLocaleString()}
+          </p>
+          <p class="text-sm">
+            Code: ${escapeHTML(event.eventCode)} |
+            Price: ₹${Number(event.price)} |
+            Seats: ${Number(event.seatsAvailable)}
+          </p>
+          <div class="flex gap-2 mt-3">
+            <input id="t-${Number(event.id)}" type="number" value="1" min="1"
+              class="border p-1 w-16 rounded">
+            <button onclick="book(${Number(event.id)})"
+              ${event.seatsAvailable <= 0 || isPast(event.dateTime) ? "disabled" : ""}
+              class="bg-green-600 text-white px-3 py-1 rounded disabled:bg-gray-300">
+              Book
+            </button>
+            ${isAdmin() ? `
+              <button onclick="addSeats(${Number(event.id)})"
+                class="bg-yellow-500 px-2 py-1 rounded text-xs">+Seats</button>
+              <button onclick="delEvent(${Number(event.id)})"
+                class="bg-red-500 text-white px-2 py-1 rounded text-xs">Delete</button>
+            ` : ""}
+          </div>
+          ${event.seatsAvailable <= 0 ? '<p class="text-red-500 text-xs mt-1">Sold Out</p>' : ""}
+          ${isPast(event.dateTime) ? '<p class="text-red-500 text-xs">Already Started</p>' : ""}
+        </article>
+      `).join("") || '<p>No events found. Login as Admin and add one.</p>';
+    }
+
+    function escapeHTML(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[char]);
+    }
+
+    async function addEvent() {
+      const event = {
+        eventCode: document.getElementById("code").value.trim(),
+        name: document.getElementById("ename").value.trim(),
+        venue: document.getElementById("venue").value.trim(),
+        category: document.getElementById("cat").value.trim(),
+        dateTime: document.getElementById("dt").value,
+        price: Number(document.getElementById("price").value),
+        seatsAvailable: Number(document.getElementById("seats").value)
+      };
+
+      const response = await fetch("/api/events", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify(event)
+      });
+
+      const data = await response.json();
+      alert(data.message || (response.ok ? "Event added" : "Could not add event"));
+      if (response.ok) loadEvents();
+    }
+
+    async function book(id) {
+      const tickets = Number(document.getElementById("t-" + id).value);
+      const response = await fetch("/api/events/" + id + "/book", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ tickets })
+      });
+
+      const data = await response.json();
+      alert(data.message || (response.ok ? "Booking confirmed. Total ₹" + data.totalPrice : "Booking failed"));
+      loadEvents();
+    }
+
+    async function addSeats(id) {
+      const seats = Number(prompt("How many seats to add?", "10"));
+      if (!Number.isInteger(seats) || seats < 1) return;
+
+      const response = await fetch("/api/events/" + id + "/add-seats", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ seats })
+      });
+
+      const data = await response.json();
+      alert(data.message);
+      loadEvents();
+    }
+
+    async function delEvent(id) {
+      if (!confirm("Delete this event?")) return;
+
+      const response = await fetch("/api/events/" + id, {
+        method: "DELETE",
+        headers: headers()
+      });
+
+      const data = await response.json();
+      alert(data.message);
+      loadEvents();
+    }
+
+    async function loadMyBookings() {
+      const response = await fetch("/api/bookings/me", {
+        headers: headers()
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        alert(data.message || "Please login first");
+        return;
+      }
+
+      document.getElementById("bookings").innerHTML =
+        '<h2 class="font-bold text-xl mb-2">My Bookings</h2>' +
+        data.map(booking => `
+          <div class="bg-white p-3 rounded shadow mb-2 flex justify-between gap-3">
+            <span>
+              ${escapeHTML(booking.eventName)} -
+              ${Number(booking.tickets)} tickets -
+              ₹${Number(booking.totalPrice)} -
+              ${escapeHTML(booking.status)}
+            </span>
+            ${booking.status === "confirmed" ? `
+              <button onclick="cancelBooking(${Number(booking.id)})"
+                class="bg-red-500 text-white px-3 py-1 rounded">Cancel</button>
+            ` : ""}
+          </div>
+        `).join("") || "<p>You have no bookings yet.</p>";
+    }
+
+    async function cancelBooking(id) {
+      const response = await fetch("/api/bookings/" + id + "/cancel", {
+        method: "POST",
+        headers: headers()
+      });
+
+      const data = await response.json();
+      alert(data.message);
+      loadMyBookings();
+      loadEvents();
+    }
+
+    updateUI();
+    loadEvents();
+  </script>
+</body>
+</html>
