@@ -12,10 +12,6 @@
 
 ---
 
-## 📸 Preview
-
-![Event Ticket Booking App](docs/screenshot.png)
-
 ---
 
 ## ✨ Features
